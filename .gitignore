@@ -1,0 +1,70 @@
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+
+# Notebooks and OS/editor files
+.ipynb_checkpoints/
+.DS_Store
+
+# Environments
+.env
+.venv/
+venv/
+env/
+
+# Local outputs and reports
+outputs/
+results/
+figures/
+reports/
+release_assets/
+logs/
+wandb/
+mlruns/
+
+# Data directories
+data/
+datasets/
+raw_data/
+processed_data/
+
+# Model artifacts
+models/
+checkpoints/
+weights/
+
+# Single-cell and scientific data files
+*.h5ad
+*.h5
+*.loom
+*.rds
+*.RData
+*.pt
+*.pth
+*.ckpt
+*.pkl
+*.pickle
+*.npy
+*.npz
+*.csv.gz
+*.tsv.gz
+*.parquet
+*.feather
+
+# Secrets and credentials
+secrets.*
+*token*
+*password*
+*credential*
+*api_key*
+
+# Local manuscript/reproducibility helper with private absolute paths
+scripts/
+scripts/create_figure6_reproducibility_bundle_20260529.py
