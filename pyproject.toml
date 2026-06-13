@@ -1,0 +1,85 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oracle"
+version = "0.1.0"
+description = "Research software for oral-adapted scGPT query embedding, annotation, and candidate unknown-state scoring."
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Weimin Lin" }
+]
+keywords = [
+    "single-cell",
+    "oral",
+    "craniofacial",
+    "annotation",
+    "embedding",
+    "research-software"
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only"
+]
+dependencies = [
+    "anndata",
+    "h5py",
+    "joblib",
+    "numpy",
+    "pandas",
+    "scanpy",
+    "scgpt",
+    "scikit-learn",
+    "scipy",
+    "torch",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest"
+]
+
+[project.scripts]
+oracle = "oracle.cli:main"
+oracle-train = "oracle.cli:train_main"
+oracle-annotate-table = "oracle.cli:annotate_table_main"
+oracle-annotate-h5ad = "oracle.cli:annotate_h5ad_main"
+oracle-embed-query = "oracle.cli:embed_query_main"
+oracle-inspect = "oracle.cli:inspect_main"
+oracle-discover-unknown = "oracle.cli:discover_unknown_main"
+oracle-run-query = "oracle.cli:run_query_main"
+oracle-download-model = "oracle.cli:download_model_main"
+
+[tool.setuptools.packages.find]
+include = ["oracle*"]
+
+[tool.setuptools.package-data]
+"oracle.resources.cap5000" = [
+    "model_card.json",
+    "encoder/args.json",
+    "encoder/best_model.pt",
+    "encoder/label_map.json",
+    "encoder/summary.json",
+    "encoder/vocab.json",
+    "classifier/*.json",
+    "classifier/*.tsv",
+    "classifier/calibration/*.json",
+    "classifier/classifiers/*.joblib",
+    "classifier/label_policies/*.json",
+    "classifier/label_maps/*.json",
+    "classifier/prototypes/*.npz",
+    "classifier/reports/*.tsv",
+]
+
+[tool.setuptools]
+license-files = ["LICENSE.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use ORACLE, please cite the associated software or manuscript when available."
+title: "ORACLE"
+version: "0.1.0"
+type: software
+license: Apache-2.0
+authors:
+  - family-names: "Lin"
+    given-names: "Weimin"
+date-released: "2026-01-01"
+abstract: "Pre-release research software for oral and craniofacial single-cell analysis workflows."
