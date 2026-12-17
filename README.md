@@ -12,7 +12,7 @@ Pretrained model weights are distributed as a GitHub Release asset. Processed re
 
 - **512-dimensional oral-adapted scGPT embeddings (`X_oracle`)** from raw non-negative integer counts.
 - **Hierarchical Level 1–4 annotation** across 154 HOCA Level-4 cell types (`tumor` policy) or 137 non-tumour cell types (`non_tumor` policy).
-- **Calibrated `1 - MSP` uncertainty scoring** (`oral_scgpt_uncertainty_score_level4` / `oral_scgpt_uncertainty_flag_level4`) with mode- and level-specific thresholds calibrated on the held-out validation split.
+- **Calibrated `1 - MSP` uncertainty scoring** (`oral_scgpt_uncertainty_score_level4` / `oral_scgpt_uncertainty_flag_level4`) with mode- and level-specific thresholds calibrated on the internal 90/10 validation split.
 - **Training and evaluation scripts** under `scripts/training/`.
 
 ## Installation
