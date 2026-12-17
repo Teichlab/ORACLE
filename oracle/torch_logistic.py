@@ -15,7 +15,7 @@ class TorchLogisticClassifier:
 
     def __init__(
         self,
-        random_state: int = 0,
+        random_state: int = 100,
         epochs: int = 40,
         batch_size: int = 16384,
         lr: float = 1e-2,

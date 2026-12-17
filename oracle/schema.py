@@ -7,22 +7,14 @@ import os
 from pathlib import Path
 
 
-JOINT_REFERENCE = os.environ.get("ORALFORMER_JOINT_REFERENCE", "")
-HEALTHY_REFERENCE = os.environ.get("ORALFORMER_HEALTHY_REFERENCE", "")
+JOINT_REFERENCE = os.environ.get("ORACLE_JOINT_REFERENCE", "")
+HEALTHY_REFERENCE = os.environ.get("ORACLE_HEALTHY_REFERENCE", "")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-JOINT_DEFAULT_ARTIFACT = str(
-    PROJECT_ROOT
-    / "artifacts/oracle/"
-    "joint_oral_supervised_l4_c4cap5000_mlp_20260506"
-)
+JOINT_DEFAULT_ARTIFACT = str(PROJECT_ROOT / "artifacts/oracle/joint_classifier")
 
-HEALTHY_DEFAULT_ARTIFACT = str(
-    PROJECT_ROOT
-    / "artifacts/oracle/"
-    "healthy_filtered_c1_c4_expression1000_logistic_20260503"
-)
+HEALTHY_DEFAULT_ARTIFACT = str(PROJECT_ROOT / "artifacts/oracle/healthy_classifier")
 
 
 @dataclass(frozen=True)
@@ -44,22 +36,21 @@ SCHEMAS: dict[str, ModeSchema] = {
             "level3": "celltype_level3",
             "level4": "celltype_level4",
         },
-        reference_version="Disease_scANVI_healthy_20260430_joint_full",
+        reference_version="HOCA_Joint_reference",
         default_reference=JOINT_REFERENCE,
         default_artifact=JOINT_DEFAULT_ARTIFACT,
     ),
     "healthy": ModeSchema(
         mode="healthy",
         label_columns={
-            "level1": "C1",
-            "level2": "C2",
-            "level3": "C3",
-            "level4": "C4",
+            "level1": "celltype_level1",
+            "level2": "celltype_level2",
+            "level3": "celltype_level3",
+            "level4": "celltype_level4",
         },
-        reference_version="healthy_ORCF_7k5hvg_300426",
+        reference_version="HOCA_Healthy_reference",
         default_reference=HEALTHY_REFERENCE,
         default_artifact=HEALTHY_DEFAULT_ARTIFACT,
-        exclude_disease_level5=("Sleep Apnea", "cancer adjacent tonsil"),
     ),
 }
 

@@ -1,4 +1,4 @@
-"""Training utilities for the initial oral scGPT package."""
+"""Training utilities for ORACLE models."""
 
 from __future__ import annotations
 
@@ -190,7 +190,7 @@ def train_artifact(
     matrix_layer: str = "counts",
     normalize_total: float | None = 10000.0,
     log1p: bool = True,
-    max_cells_per_class: int = 5000,
+    max_cells_per_class: int | None = None,
     balance_level: str = "level4",
     classifier: str = "torch-logistic",
     logistic_alpha: float = 1e-5,
@@ -207,7 +207,7 @@ def train_artifact(
     mlp_hidden_dims: tuple[int, ...] = (512,),
     mlp_dropout: float = 0.1,
     test_size: float = 0.2,
-    random_state: int = 0,
+    random_state: int = 100,
     unknown_quantile: float = 0.95,
 ) -> Path:
     schema = get_schema(mode)
@@ -232,8 +232,13 @@ def train_artifact(
     )
     if len(selected_rows) < 10:
         raise ValueError("Too few cells selected for training")
+    cap_label = (
+        f"{max_cells_per_class}/class cap"
+        if max_cells_per_class and max_cells_per_class > 0
+        else "all cells"
+    )
     print(
-        f"Selected {len(selected_rows)} cells for {mode} ({max_cells_per_class}/class cap at {balance_level}).",
+        f"Selected {len(selected_rows)} cells for {mode} ({cap_label} at {balance_level}).",
         flush=True,
     )
 
@@ -479,7 +484,7 @@ def train_artifact(
             "log1p": bool(log1p),
             "query_gene_matching": "artifact_gene_order_zero_fill_missing"
             if feature_backend == "expression"
-            else "not_used_for_precomputed_obsm_smoke_test",
+            else "precomputed_obsm",
             "hierarchy_consistency_enforced": False,
         },
     )
@@ -507,9 +512,8 @@ def train_artifact(
             "notes": [
                 "Expression artifacts use sparse library-size normalized log1p counts."
                 if feature_backend == "expression"
-                else "Initial smoke-test artifact uses precomputed obsm embeddings.",
+                else "Artifact uses precomputed obsm embeddings.",
                 "No disease prediction is trained.",
-                "Hierarchy consistency is not enforced in this version.",
             ],
         },
     )

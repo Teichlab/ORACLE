@@ -328,11 +328,7 @@ def _add_embedding_unknown_priority(
     level: str,
     min_cells: int,
 ) -> pd.DataFrame:
-    """Add a multiplicative out-of-reference priority index.
-
-    The score is intentionally objective and embedding-based. It uses no marker
-    program weights and no UMAP coordinates.
-    """
+    """Add a multiplicative out-of-reference priority index."""
 
     if rep_key not in adata.obsm:
         return summary
@@ -836,7 +832,7 @@ def discover_unknown_states(
     n_neighbors: int = 25,
     resolution: float = 1.0,
     metric: str = "cosine",
-    random_state: int = 0,
+    random_state: int = 100,
     min_cells: int = 20,
     top_n_labels: int = 35,
     max_candidate_clusters: int = 12,

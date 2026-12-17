@@ -1,4 +1,4 @@
-"""Prediction helpers for initial oral scGPT artifacts."""
+"""Prediction utilities for ORACLE models."""
 
 from __future__ import annotations
 

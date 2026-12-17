@@ -64,7 +64,7 @@ def embed_query_h5ad(
     neighbors: int = 25,
     metric: str = "cosine",
     min_dist: float = 0.35,
-    random_state: int = 0,
+    random_state: int = 100,
     max_cells: int | None = None,
     make_obs_names_unique: bool = False,
     out_stats_json: str | None = None,

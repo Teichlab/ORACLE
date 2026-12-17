@@ -1,4 +1,4 @@
-"""Small nearest-centroid classifier used for smoke-test artifacts."""
+"""Nearest-centroid classifier."""
 
 from __future__ import annotations
 

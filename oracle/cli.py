@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from importlib import resources
 import os
 from pathlib import Path
 import shutil
@@ -18,10 +17,11 @@ from .schema import get_schema
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODEL_RELEASE_TAG = "v0.1.0"
-MODEL_ARCHIVE_NAME = "ORACLE_cap5000_model_artifacts_v0.1.0.tar.gz"
-MODEL_CHECKSUM_NAME = "ORACLE_cap5000_model_artifacts_v0.1.0.sha256"
-MODEL_RELEASE_BASE_URL = f"https://github.com/Teichlab/ORACLE/releases/download/{MODEL_RELEASE_TAG}"
+
+DEFAULT_MODEL_NAME = "oracle"
+MODEL_ARCHIVE_NAME = "ORACLE_model_bundle.tar.gz"
+MODEL_CHECKSUM_NAME = "ORACLE_model_bundle.sha256"
+MODEL_RELEASE_BASE_URL = "https://github.com/Teichlab/ORACLE/releases/latest/download"
 DEFAULT_MODEL_ARCHIVE_URL = f"{MODEL_RELEASE_BASE_URL}/{MODEL_ARCHIVE_NAME}"
 DEFAULT_MODEL_CHECKSUM_URL = f"{MODEL_RELEASE_BASE_URL}/{MODEL_CHECKSUM_NAME}"
 
@@ -33,48 +33,18 @@ def _default_model_cache_root() -> Path:
     return Path.home() / ".cache" / "oracle" / "models"
 
 
-def _default_cap5000_cache_dir() -> Path:
-    configured = os.environ.get("ORACLE_CAP5000_DIR")
-    if configured:
-        return Path(configured).expanduser()
-    return _default_model_cache_root() / "cap5000"
+def _default_bundle_cache_dir() -> Path:
+    for env_key in ("ORACLE_MODEL_DIR", "ORACLE_BUNDLE_DIR"):
+        configured = os.environ.get(env_key)
+        if configured:
+            return Path(configured).expanduser()
+    return _default_model_cache_root() / DEFAULT_MODEL_NAME
 
 
-def _cap5000_local_bases() -> list[Path]:
-    bases: list[Path] = []
-    configured = os.environ.get("ORACLE_CAP5000_DIR")
-    if configured:
-        bases.append(Path(configured).expanduser())
-    bases.append(_default_model_cache_root() / "cap5000")
-    return bases
-
-
-def _cap5000_resource_path(relative: str, fallback: str) -> str:
-    for base in _cap5000_local_bases():
-        path = base / relative
-        if path.is_file() or path.is_dir():
-            return str(path)
-    try:
-        path = resources.files("oracle.resources.cap5000").joinpath(relative)
-        if path.is_file() or path.is_dir():
-            return str(path)
-    except Exception:
-        pass
-    return fallback
-
-
-DEFAULT_MODEL_CARD = _cap5000_resource_path(
-    "model_card.json",
-    str(_default_cap5000_cache_dir() / "model_card.json"),
-)
-DEFAULT_RELEASE_ENCODER = _cap5000_resource_path(
-    "encoder",
-    str(_default_cap5000_cache_dir() / "encoder"),
-)
-DEFAULT_RELEASE_ARTIFACT = _cap5000_resource_path(
-    "classifier",
-    str(_default_cap5000_cache_dir() / "classifier"),
-)
+DEFAULT_BUNDLE_DIR = str(_default_bundle_cache_dir())
+DEFAULT_MODEL_CARD = str(_default_bundle_cache_dir() / "model_card.json")
+DEFAULT_RELEASE_ENCODER = str(_default_bundle_cache_dir() / "encoder")
+DEFAULT_RELEASE_ARTIFACT = str(_default_bundle_cache_dir() / "classifier")
 DEFAULT_RELEASE_EMBEDDING_KEY = "X_oracle"
 
 
@@ -101,6 +71,22 @@ def _read_json(path: str | Path) -> dict:
     resolved = _resolve_local_path(path)
     with resolved.open(encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def _print_bundle_info(bundle_dir: str | Path, as_json: bool) -> None:
+    resolved = _resolve_local_path(bundle_dir)
+    manifest = _read_json(resolved / "MODEL_MANIFEST.json")
+    if as_json:
+        print(json.dumps({"bundle": str(resolved), "manifest": manifest}, indent=2, ensure_ascii=False))
+        return
+    print(f"ORACLE version: {__version__}")
+    print(f"Model bundle: {resolved}")
+    print(f"Project: {manifest.get('project', 'HOCA')}")
+    print(f"Training cap: {manifest.get('cap', 'all')}")
+    print(f"Classes (Level 4): {manifest.get('n_classes', 'NA')}")
+    print(f"Embedding dimensions: {manifest.get('feature_dimensions', 'NA')}")
+    print(f"Uncertainty score: {manifest.get('uncertainty_score', 'NA')}")
+    print(f"Seed: {manifest.get('seed', 'NA')}")
 
 
 def _print_model_card(path: str | Path, as_json: bool) -> None:
@@ -222,19 +208,24 @@ def _install_model_archive(archive: Path, outdir: Path, model: str, force: bool)
 
     candidates = [
         staging / model,
+        staging / "model_bundle",
         staging / "oracle" / "resources" / model,
         staging,
     ]
     source = None
     for candidate in candidates:
-        if (candidate / "encoder").is_dir() and (candidate / "classifier").is_dir():
+        is_bundle = (candidate / "MODEL_MANIFEST.json").is_file() and (
+            candidate / "scgpt_best_model.pt"
+        ).is_file()
+        is_split = (candidate / "encoder").is_dir() and (candidate / "classifier").is_dir()
+        if is_bundle or is_split:
             source = candidate
             break
     if source is None:
         shutil.rmtree(staging)
         raise ValueError(
-            "Could not find a model artifact directory containing encoder/ and classifier/ "
-            f"inside {archive}"
+            "Could not find a valid ORACLE model bundle (MODEL_MANIFEST.json + scgpt_best_model.pt "
+            f"or encoder/ + classifier/) inside {archive}"
         )
 
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -252,14 +243,17 @@ def _download_model(args: argparse.Namespace) -> Path:
         print("Use --force to replace it.")
         return target
 
+    url = args.url or DEFAULT_MODEL_ARCHIVE_URL
+    sha256_spec = args.sha256 or DEFAULT_MODEL_CHECKSUM_URL
+
     downloads = outdir / "_downloads"
-    archive = downloads / Path(args.url).name
+    archive = downloads / Path(url).name
     if args.force or not archive.exists():
-        print(f"Downloading {args.url}")
-        _download_to_file(args.url, archive)
+        print(f"Downloading {url}")
+        _download_to_file(url, archive)
 
     if not args.no_checksum:
-        expected = _read_checksum(args.sha256)
+        expected = _read_checksum(sha256_spec)
         observed = _sha256_file(archive)
         if observed.lower() != expected:
             raise ValueError(
@@ -273,9 +267,9 @@ def _download_model(args: argparse.Namespace) -> Path:
         model=args.model,
         force=args.force,
     )
-    print(f"Installed ORACLE model artifacts to {installed}")
-    if installed != _default_cap5000_cache_dir():
-        print(f"Set ORACLE_CAP5000_DIR={installed} or pass --model-dir/--artifact explicitly.")
+    print(f"Installed ORACLE model bundle to {installed}")
+    if installed != _default_bundle_cache_dir():
+        print(f"Set ORACLE_MODEL_DIR={installed} or pass --bundle {installed} to oracle run-query.")
     return installed
 
 
@@ -283,25 +277,26 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=prog or Path(sys.argv[0]).name,
         description=(
-            "ORACLE: oral-adapted scGPT embedding, level1-level4 annotation, "
-            "and unknown-state discovery."
+            "ORACLE: oral-adapted scGPT embedding, Level 1-4 annotation, "
+            "and calibrated 1-MSP uncertainty scoring."
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_info = sub.add_parser("info", help="Show packaged model/artifact metadata")
-    p_info.add_argument("--model-card", default=DEFAULT_MODEL_CARD)
+    p_info = sub.add_parser("info", help="Show installed ORACLE model bundle or artifact metadata")
+    p_info.add_argument("--bundle", default=DEFAULT_BUNDLE_DIR)
+    p_info.add_argument("--model-card")
     p_info.add_argument("--artifact")
     p_info.add_argument("--json", action="store_true")
 
     p_download = sub.add_parser(
         "download-model",
-        help="Download ORACLE model artifacts from a GitHub Release or compatible URL",
+        help="Download ORACLE model bundle from GitHub Releases or a compatible URL",
     )
-    p_download.add_argument("--model", choices=["cap5000"], default="cap5000")
-    p_download.add_argument("--url", default=DEFAULT_MODEL_ARCHIVE_URL)
-    p_download.add_argument("--sha256", default=DEFAULT_MODEL_CHECKSUM_URL)
+    p_download.add_argument("--model", default=DEFAULT_MODEL_NAME)
+    p_download.add_argument("--url")
+    p_download.add_argument("--sha256")
     p_download.add_argument("--outdir", default=str(_default_model_cache_root()))
     p_download.add_argument("--force", action="store_true")
     p_download.add_argument("--no-checksum", action="store_true")
@@ -311,7 +306,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     p_inspect.add_argument("--mode", choices=["joint", "healthy"], required=True)
     p_inspect.add_argument("--outdir", required=True)
 
-    p_train = sub.add_parser("train", help="Train an initial artifact")
+    p_train = sub.add_parser("train", help="Train a downstream classifier artifact")
     p_train.add_argument("--h5ad")
     p_train.add_argument("--mode", choices=["joint", "healthy"], required=True)
     p_train.add_argument("--outdir", required=True)
@@ -320,7 +315,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     p_train.add_argument("--matrix-layer", default="counts")
     p_train.add_argument("--normalize-total", type=float, default=10000.0)
     p_train.add_argument("--no-log1p", action="store_true")
-    p_train.add_argument("--max-cells-per-class", type=int, default=5000)
+    p_train.add_argument("--max-cells-per-class", type=int, default=None)
     p_train.add_argument("--balance-level", choices=["level1", "level2", "level3", "level4"], default="level4")
     p_train.add_argument(
         "--classifier",
@@ -328,7 +323,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         default="torch-logistic",
     )
     p_train.add_argument("--test-size", type=float, default=0.2)
-    p_train.add_argument("--random-state", type=int, default=0)
+    p_train.add_argument("--random-state", type=int, default=100)
     p_train.add_argument("--unknown-quantile", type=float, default=0.95)
     p_train.add_argument("--logistic-alpha", type=float, default=1e-5)
     p_train.add_argument("--logistic-max-iter", type=int, default=1000)
@@ -348,7 +343,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         help="Keep training tensors on CPU and transfer batches to the torch device.",
     )
 
-    p_annotate = sub.add_parser("annotate-table", help="Write prediction table from an artifact")
+    p_annotate = sub.add_parser("annotate-table", help="Write prediction table from a classifier artifact")
     p_annotate.add_argument("--h5ad", required=True)
     p_annotate.add_argument("--artifact")
     p_annotate.add_argument("--mode", choices=["joint", "healthy"])
@@ -361,7 +356,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         "--label-policy",
         choices=["tumor", "non_tumor"],
         default="tumor",
-        help="Prediction label space: tumor keeps all labels; non_tumor masks tumor-source epithelial labels.",
+        help="Prediction label space: tumor keeps all 154 labels; non_tumor masks tumor-source epithelial labels.",
     )
 
     p_annotate_h5ad = sub.add_parser(
@@ -381,7 +376,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         "--label-policy",
         choices=["tumor", "non_tumor"],
         default="tumor",
-        help="Prediction label space: tumor keeps all labels; non_tumor masks tumor-source epithelial labels.",
+        help="Prediction label space: tumor keeps all 154 labels; non_tumor masks tumor-source epithelial labels.",
     )
 
     p_embed = sub.add_parser(
@@ -400,10 +395,10 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     p_embed.add_argument("--use-fast-transformer", action="store_true")
     p_embed.add_argument("--num-workers", type=int, default=0)
     p_embed.add_argument("--no-umap", action="store_true")
-    p_embed.add_argument("--neighbors", type=int, default=25)
+    p_embed.add_argument("--neighbors", type=int, default=30)
     p_embed.add_argument("--metric", default="cosine")
     p_embed.add_argument("--min-dist", type=float, default=0.35)
-    p_embed.add_argument("--random-state", type=int, default=0)
+    p_embed.add_argument("--random-state", type=int, default=100)
     p_embed.add_argument("--max-cells", type=int)
     p_embed.add_argument("--make-obs-names-unique", action="store_true")
     p_embed.add_argument("--out-stats-json")
@@ -411,7 +406,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     p_discover = sub.add_parser(
         "discover-unknown",
         aliases=["discover"],
-        help="Prioritize reference-out unknown states from an annotated query h5ad",
+        help="Prioritize high-uncertainty candidate states from an annotated query h5ad",
     )
     p_discover.add_argument("--h5ad", required=True)
     p_discover.add_argument("--outdir", required=True)
@@ -420,10 +415,10 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     p_discover.add_argument("--cluster-key")
     p_discover.add_argument("--level", default="level4")
     p_discover.add_argument("--sample-column", default="sample_id_raw")
-    p_discover.add_argument("--n-neighbors", type=int, default=25)
+    p_discover.add_argument("--n-neighbors", type=int, default=30)
     p_discover.add_argument("--resolution", type=float, default=1.0)
     p_discover.add_argument("--metric", default="cosine")
-    p_discover.add_argument("--random-state", type=int, default=0)
+    p_discover.add_argument("--random-state", type=int, default=100)
     p_discover.add_argument("--min-cells", type=int, default=20)
     p_discover.add_argument("--top-n-labels", type=int, default=35)
     p_discover.add_argument("--max-candidate-clusters", type=int, default=12)
@@ -444,12 +439,13 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     p_run = sub.add_parser(
         "run-query",
         aliases=["run"],
-        help="Run the cap5000 ORACLE embed, annotate, and optional unknown discovery workflow",
+        help="Run the ORACLE embedding, annotation, and uncertainty workflow",
     )
     p_run.add_argument("--h5ad", required=True)
     p_run.add_argument("--outdir", required=True)
-    p_run.add_argument("--model-dir", default=DEFAULT_RELEASE_ENCODER)
-    p_run.add_argument("--artifact", default=DEFAULT_RELEASE_ARTIFACT)
+    p_run.add_argument("--bundle", default=DEFAULT_BUNDLE_DIR)
+    p_run.add_argument("--model-dir", help="Custom encoder directory")
+    p_run.add_argument("--artifact", help="Custom classifier artifact directory")
     p_run.add_argument("--embedding-key", default=DEFAULT_RELEASE_EMBEDDING_KEY)
     p_run.add_argument("--matrix-layer", default="counts")
     p_run.add_argument("--device", default="cuda")
@@ -461,16 +457,16 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     p_run.add_argument("--skip-discovery", action="store_true")
     p_run.add_argument("--sample-column", default="sample_id_raw")
     p_run.add_argument("--unknown-level", default="level4")
-    p_run.add_argument("--n-neighbors", type=int, default=25)
+    p_run.add_argument("--n-neighbors", type=int, default=30)
     p_run.add_argument("--resolution", type=float, default=1.0)
     p_run.add_argument("--metric", default="cosine")
-    p_run.add_argument("--random-state", type=int, default=0)
+    p_run.add_argument("--random-state", type=int, default=100)
     p_run.add_argument("--assume-lognorm", action="store_true")
     p_run.add_argument(
         "--label-policy",
         choices=["tumor", "non_tumor"],
         default="tumor",
-        help="Prediction label space: tumor keeps all labels; non_tumor masks tumor-source epithelial labels.",
+        help="Prediction label space: tumor keeps all 154 labels; non_tumor masks tumor-source epithelial labels.",
     )
     return parser
 
@@ -495,8 +491,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "info":
         if args.artifact:
             _print_artifact_info(args.artifact, args.json)
-        else:
+        elif args.model_card:
             _print_model_card(args.model_card, args.json)
+        elif (_resolve_local_path(args.bundle) / "MODEL_MANIFEST.json").is_file():
+            _print_bundle_info(args.bundle, args.json)
+        elif Path(DEFAULT_MODEL_CARD).is_file():
+            _print_model_card(DEFAULT_MODEL_CARD, args.json)
+        else:
+            print(f"No model bundle installed at {args.bundle}. Run `oracle download-model` to install it.")
     elif args.command == "download-model":
         _download_model(args)
     elif args.command == "inspect":
@@ -626,36 +628,57 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Wrote unknown discovery report to {out}")
     elif args.command in {"run-query", "run"}:
         from .discovery import discover_unknown_states
-        from .embed import embed_query_h5ad
-        from .predict import annotate_h5ad
 
         outdir = Path(args.outdir)
         outdir.mkdir(parents=True, exist_ok=True)
-        embedded_h5ad = outdir / "query_oracle_embedded.h5ad"
-        annotated_h5ad = outdir / "query_oracle_annotated.h5ad"
-        embed_query_h5ad(
-            h5ad=args.h5ad,
-            out_h5ad=str(embedded_h5ad),
-            model_dir=args.model_dir,
-            embedding_key=args.embedding_key,
-            matrix_layer=args.matrix_layer,
-            batch_size=args.batch_size,
-            max_length=args.max_length,
-            device=args.device,
-            compute_umap=not args.no_umap,
-            neighbors=args.n_neighbors,
-            metric=args.metric,
-            random_state=args.random_state,
-            max_cells=args.max_cells,
-            make_obs_names_unique=args.make_obs_names_unique,
-        )
-        annotate_h5ad(
-            h5ad=str(embedded_h5ad),
-            artifact=args.artifact,
-            out_h5ad=str(annotated_h5ad),
-            embedding_key=args.embedding_key,
-            label_policy=args.label_policy,
-        )
+        use_separate = bool(args.model_dir or args.artifact)
+        if not use_separate:
+            from .bundle import run_bundle_query
+
+            annotated_h5ad = run_bundle_query(
+                h5ad=args.h5ad,
+                bundle_dir=args.bundle,
+                outdir=outdir,
+                label_policy=args.label_policy,
+                matrix_layer=args.matrix_layer,
+                embedding_key=args.embedding_key,
+                device=args.device,
+                compute_umap=not args.no_umap,
+                n_neighbors=args.n_neighbors,
+                metric=args.metric,
+                random_state=args.random_state,
+                max_cells=args.max_cells,
+                make_obs_names_unique=args.make_obs_names_unique,
+            )
+        else:
+            from .embed import embed_query_h5ad
+            from .predict import annotate_h5ad
+
+            embedded_h5ad = outdir / "query_oracle_embedded.h5ad"
+            annotated_h5ad = outdir / "query_oracle_annotated.h5ad"
+            embed_query_h5ad(
+                h5ad=args.h5ad,
+                out_h5ad=str(embedded_h5ad),
+                model_dir=args.model_dir or DEFAULT_RELEASE_ENCODER,
+                embedding_key=args.embedding_key,
+                matrix_layer=args.matrix_layer,
+                batch_size=args.batch_size,
+                max_length=args.max_length,
+                device=args.device,
+                compute_umap=not args.no_umap,
+                neighbors=args.n_neighbors,
+                metric=args.metric,
+                random_state=args.random_state,
+                max_cells=args.max_cells,
+                make_obs_names_unique=args.make_obs_names_unique,
+            )
+            annotate_h5ad(
+                h5ad=str(embedded_h5ad),
+                artifact=args.artifact or DEFAULT_RELEASE_ARTIFACT,
+                out_h5ad=str(annotated_h5ad),
+                embedding_key=args.embedding_key,
+                label_policy=args.label_policy,
+            )
         if not args.skip_discovery:
             discover_unknown_states(
                 h5ad=str(annotated_h5ad),
@@ -675,35 +698,35 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def inspect_main() -> None:
-    main(["inspect", *(__import__("sys").argv[1:])])
+    main(["inspect", *sys.argv[1:]])
 
 
 def train_main() -> None:
-    main(["train", *(__import__("sys").argv[1:])])
+    main(["train", *sys.argv[1:]])
 
 
 def annotate_table_main() -> None:
-    main(["annotate-table", *(__import__("sys").argv[1:])])
+    main(["annotate-table", *sys.argv[1:]])
 
 
 def annotate_h5ad_main() -> None:
-    main(["annotate-h5ad", *(__import__("sys").argv[1:])])
+    main(["annotate-h5ad", *sys.argv[1:]])
 
 
 def embed_query_main() -> None:
-    main(["embed-query", *(__import__("sys").argv[1:])])
+    main(["embed-query", *sys.argv[1:]])
 
 
 def discover_unknown_main() -> None:
-    main(["discover-unknown", *(__import__("sys").argv[1:])])
+    main(["discover-unknown", *sys.argv[1:]])
 
 
 def run_query_main() -> None:
-    main(["run-query", *(__import__("sys").argv[1:])])
+    main(["run-query", *sys.argv[1:]])
 
 
 def download_model_main() -> None:
-    main(["download-model", *(__import__("sys").argv[1:])])
+    main(["download-model", *sys.argv[1:]])
 
 
 if __name__ == "__main__":

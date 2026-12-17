@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oracle"
-version = "0.1.0"
-description = "Research software for oral-adapted scGPT query embedding, annotation, and candidate unknown-state scoring."
+version = "1.0.0"
+description = "Research software for oral-adapted scGPT query embedding, Level 1-4 annotation, and calibrated 1-MSP uncertainty scoring."
 readme = "README.md"
 requires-python = ">=3.10,<3.14"
 license = { text = "Apache-2.0" }
@@ -21,7 +21,6 @@ keywords = [
     "research-software"
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
@@ -59,24 +58,6 @@ oracle-download-model = "oracle.cli:download_model_main"
 
 [tool.setuptools.packages.find]
 include = ["oracle*"]
-
-[tool.setuptools.package-data]
-"oracle.resources.cap5000" = [
-    "model_card.json",
-    "encoder/args.json",
-    "encoder/best_model.pt",
-    "encoder/label_map.json",
-    "encoder/summary.json",
-    "encoder/vocab.json",
-    "classifier/*.json",
-    "classifier/*.tsv",
-    "classifier/calibration/*.json",
-    "classifier/classifiers/*.joblib",
-    "classifier/label_policies/*.json",
-    "classifier/label_maps/*.json",
-    "classifier/prototypes/*.npz",
-    "classifier/reports/*.tsv",
-]
 
 [tool.setuptools]
 license-files = ["LICENSE.md"]
