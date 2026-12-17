@@ -61,10 +61,7 @@ weights/
 # Secrets and credentials
 secrets.*
 *token*
+!scripts/training/prepare_token_cache.py
 *password*
 *credential*
 *api_key*
-
-# Local manuscript/reproducibility helper with private absolute paths
-scripts/
-scripts/create_figure6_reproducibility_bundle_20260529.py

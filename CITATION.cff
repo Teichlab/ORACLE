@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use ORACLE, please cite the associated software or manuscript when available."
+message: "If you use ORACLE, please cite the associated software or manuscript."
 title: "ORACLE"
 version: "0.1.0"
 type: software
@@ -8,4 +8,4 @@ authors:
   - family-names: "Lin"
     given-names: "Weimin"
 date-released: "2026-01-01"
-abstract: "Pre-release research software for oral and craniofacial single-cell analysis workflows."
+abstract: "Research software for oral and craniofacial single-cell analysis trained on the Human Oral and Craniofacial Atlas (HOCA)."

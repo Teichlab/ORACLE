@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -27,14 +26,6 @@ def load_label_policy(artifact_path: Path, policy: str | Path | None) -> dict[st
     if direct.exists():
         candidates.append(direct)
     candidates.append(artifact_path / "label_policies" / f"{value}.json")
-    try:
-        candidates.append(
-            resources.files("oracle.resources.cap5000").joinpath(
-                f"classifier/label_policies/{value}.json"
-            )
-        )
-    except Exception:
-        pass
 
     for candidate in candidates:
         try:

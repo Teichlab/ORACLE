@@ -1,121 +1,81 @@
 # ORACLE
 
-ORACLE is research software for oral and craniofacial single-cell analysis. The current release provides an oral-adapted scGPT query workflow for generating cell embeddings, predicting hierarchical cell type labels, and estimating candidate unknown-state scores.
+ORACLE (Oral Reference Atlas for Cell Learning and Embedding) is research software for oral and craniofacial single-cell analysis trained on the Human Oral and Craniofacial Atlas ([HOCA](https://github.com/Teichlab/HOCA)).
 
-The ORACLE source code is distributed through this repository. The cap5000 ORACLE model artifacts required for query embedding and annotation are distributed separately through the ORACLE GitHub Release assets. Large training atlases, raw sequencing data, processed private datasets, and manuscript analysis outputs are not included.
+ORACLE provides an oral-adapted scGPT model trained across all 154 Level-4 HOCA cell types, generating 512-dimensional `X_oracle` cell embeddings, hierarchical Level 1–4 annotations (`tumor` and `non_tumor` label policies), and calibrated `1 - MSP` (one minus maximum softmax probability) uncertainty scores.
 
-> Status: pre-release research software. ORACLE is not a clinical or diagnostic tool, and outputs should be interpreted with appropriate biological validation.
+Pretrained model weights are distributed as a GitHub Release asset. Processed reference H5ADs are hosted on [CZ CELLxGENE](https://cellxgene.cziscience.com/collections/0893e923-e586-48d2-a5df-28a86adde693), and manuscript validation and application notebooks (`Figure 6`, `Supplementary Figures 14–15`) are in [`Teichlab/HOCA/notebooks/07_oracle`](https://github.com/Teichlab/HOCA/tree/main/notebooks/07_oracle).
+
+> Status: research software. ORACLE is not a clinical or diagnostic tool, and outputs should be interpreted with appropriate biological validation.
 
 ## Features
 
-- Query embedding using the oral-adapted scGPT encoder distributed as a release asset.
-- Reference-based level 1 to level 4 cell type annotation.
-- Candidate unknown-state scoring for cells that may not match the current reference label space.
-- `tumor` and `non_tumor` label policies for controlling the prediction label space.
-- Output embedding key: `X_oracle`.
+- **512-dimensional oral-adapted scGPT embeddings (`X_oracle`)** from raw non-negative integer counts.
+- **Hierarchical Level 1–4 annotation** across 154 HOCA Level-4 cell types (`tumor` policy) or 137 non-tumour cell types (`non_tumor` policy).
+- **Calibrated `1 - MSP` uncertainty scoring** (`oral_scgpt_uncertainty_score_level4` / `oral_scgpt_uncertainty_flag_level4`) with mode- and level-specific thresholds calibrated on the held-out validation split.
+- **Training and evaluation scripts** under `scripts/training/`.
 
 ## Installation
 
-Use Python 3.10-3.13. The full query workflow requires the scientific Python and scGPT runtime stack.
-
-Clone the repository and install the package:
+Use Python 3.10–3.13 with PyTorch and `scgpt`.
 
 ```bash
 git clone https://github.com/Teichlab/ORACLE.git
-cd oracle
+cd ORACLE
 python -m pip install -e .
 ```
 
-Download the cap5000 model artifacts from the ORACLE GitHub Release:
+Download and verify the pretrained model bundle:
 
 ```bash
 oracle download-model
 ```
 
-By default this installs the model into:
+By default this installs the bundle into `~/.cache/oracle/models/oracle`. You can also set `ORACLE_MODEL_DIR=/path/to/bundle` or pass `--bundle /path/to/bundle` directly.
 
-```text
-~/.cache/oracle/models/cap5000
-```
+## Quick Start
 
-If you manually download the release asset, extract it to a local directory and either set:
+Inspect the installed model bundle:
 
 ```bash
-export ORACLE_CAP5000_DIR=/path/to/cap5000
+oracle info
 ```
 
-or pass `--model-dir /path/to/cap5000/encoder --artifact /path/to/cap5000/classifier` to `oracle run-query`.
+Run ORACLE on a query AnnData file (raw integer UMI counts in `.X` or `.layers["counts"]`):
 
-Development test dependencies can be installed with:
+```bash
+oracle run-query \
+  --h5ad query.h5ad \
+  --outdir oracle_query_output \
+  --label-policy tumor \
+  --matrix-layer X
+```
+
+Use `--label-policy non_tumor` for non-malignant oral/salivary tissues. Outputs include `ORACLE_predictions.tsv.gz`, `query_oracle_annotated.h5ad` (with `obsm["X_oracle"]` and hierarchical L1–L4 predictions, confidences and uncertainty scores), and optional high-uncertainty cluster discovery under `unknown_discovery/` (disable with `--skip-discovery`).
+
+## Python API
+
+```python
+import anndata as ad
+from oracle.bundle import HOCAClassifier
+
+adata = ad.read_h5ad("query.h5ad")
+clf = HOCAClassifier("~/.cache/oracle/models/oracle", device="cuda")
+predictions, probabilities, embeddings = clf.predict(
+    counts=adata.X,
+    gene_names=adata.var_names.to_numpy(),
+    mode="non_tumor",
+    seed=100,
+)
+```
+
+## Development & Tests
 
 ```bash
 python -m pip install -e ".[dev]"
 pytest
 ```
 
-## Quick Start
-
-```python
-import oracle
-
-print(oracle.__version__)
-```
-
-Inspect the installed model:
-
-```bash
-oracle --version
-oracle info
-```
-
-Run ORACLE on a query AnnData file:
-
-```bash
-oracle run-query \
-  --h5ad query.h5ad \
-  --outdir oracle_query_output \
-  --label-policy tumor
-```
-
-Use `--label-policy non_tumor` to mask tumor-source epithelial labels during prediction while retaining immune, stromal, endothelial, neural, mural, and muscle labels. Both policies use the same query embedding workflow and produce the same `X_oracle` embedding for a given input.
-
-Typical outputs include:
-
-- `query_oracle_embedded.h5ad`: query object with `adata.obsm["X_oracle"]`.
-- `query_oracle_annotated.h5ad`: query object with ORACLE embedding, predicted labels, and unknown scores.
-- `query_oracle_embedded.stats.json`: lightweight embedding summary.
-
-Predicted annotation columns follow the current ORACLE schema:
-
-- `oral_scgpt_pred_level1`
-- `oral_scgpt_pred_level2`
-- `oral_scgpt_pred_level3`
-- `oral_scgpt_pred_level4`
-- `oral_scgpt_unknown_score_level1`
-- `oral_scgpt_unknown_score_level2`
-- `oral_scgpt_unknown_score_level3`
-- `oral_scgpt_unknown_score_level4`
-
-## Repository Contents
-
-- `oracle/`: importable Python package.
-- `oracle/resources/`: lightweight package resource namespace. Large cap5000 model artifacts are distributed through GitHub Release assets rather than committed directly to the repository.
-- `tests/`: minimal smoke tests that do not require private datasets.
-
-## Data and Model Resource Policy
-
-The repository intentionally excludes raw data, private h5ad files, large reference atlases, manuscript analysis folders, generated figures, and large model files. The cap5000 model checkpoint and classifier artifacts are distributed as versioned GitHub Release assets because they are required for ORACLE query embedding and annotation.
-
-Before reusing ORACLE outputs in a publication or downstream biological analysis, users should confirm that the input data are processed appropriately and that predicted rare or unknown states are supported by independent marker, sample, or experimental evidence.
-
 ## License
 
-ORACLE is distributed under the Apache License 2.0. Unless otherwise noted, this license applies to the source code and ORACLE cap5000 model artifacts distributed with the corresponding GitHub Release.
-
-## Citation
-
-Citation information will be added when the associated manuscript or formal software release is available.
-
-## Contact
-
-Weimin Lin
+Apache License 2.0. See [LICENSE.md](LICENSE.md).

@@ -10,7 +10,7 @@ class TorchMLPClassifier:
 
     def __init__(
         self,
-        random_state: int = 0,
+        random_state: int = 100,
         hidden_dims: tuple[int, ...] = (512,),
         dropout: float = 0.1,
         epochs: int = 80,

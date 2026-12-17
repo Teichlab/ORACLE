@@ -11,7 +11,7 @@ class SGDLogisticClassifier:
 
     def __init__(
         self,
-        random_state: int = 0,
+        random_state: int = 100,
         alpha: float = 1e-5,
         max_iter: int = 1000,
         tol: float = 1e-4,
